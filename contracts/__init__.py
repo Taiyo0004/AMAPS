@@ -1,3 +1,5 @@
+"""Expose the shared data contracts used by the assessment workflow."""
+
 from .events import AgentEvent, ApprovalDecision, ApprovalRequest
 from .finding import Evidence, Finding, FindingStatus, Severity
 from .plan import PlannedTest, TestPlan

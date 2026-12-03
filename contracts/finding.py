@@ -1,15 +1,21 @@
+"""Define finding status, severity, evidence, and vulnerability data contracts."""
+
 from enum import Enum
 
 from pydantic import BaseModel
 
 
 class FindingStatus(str, Enum):
+    """Track whether a finding is suspected, confirmed, or a false positive."""
+
     SUSPECTED = "suspected"
     CONFIRMED = "confirmed"
     FALSE_POSITIVE = "false_positive"
 
 
 class Severity(str, Enum):
+    """Represent the qualitative severity assigned to a finding."""
+
     NONE = "none"
     LOW = "low"
     MEDIUM = "medium"
@@ -18,6 +24,8 @@ class Severity(str, Enum):
 
 
 class Evidence(BaseModel):
+    """Store the request, response, and reproduction details for a finding."""
+
     request: str
     response: str
     screenshot_path: str | None = None
@@ -26,6 +34,8 @@ class Evidence(BaseModel):
 
 
 class Finding(BaseModel):
+    """Represent a vulnerability candidate and its verification/remediation data."""
+
     id: str
     title: str
     url: str

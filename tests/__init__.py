@@ -1,0 +1,1 @@
+"""Group the project's automated test modules."""

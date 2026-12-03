@@ -1,3 +1,5 @@
+"""Provide shared test fixtures for authorized lab assessments."""
+
 import pytest
 
 from contracts.target import Authorization, ScopePolicy, Target
@@ -5,6 +7,7 @@ from contracts.target import Authorization, ScopePolicy, Target
 
 @pytest.fixture
 def allowed_target():
+    """Return an explicitly authorized Juice Shop lab target."""
     return Target(
         url="http://juice-shop:3000",
         authorization=Authorization(
