@@ -1,0 +1,27 @@
+# Ground-truth vulnerability list for DVWA (owned by Aditya Naidu).
+# Used in Phase 7 (eval/metrics.py) to calculate Detection Precision and Recall.
+
+target: dvwa
+base_url: http://dvwa:80
+security_level: low
+vulnerabilities:
+  - id: dvwa-sqli-low
+    title: SQL Injection in User ID Lookup
+    url: /vulnerabilities/sqli/
+    parameter: id
+    cwe: CWE-89
+    owasp: A03:2021-Injection
+
+  - id: dvwa-xss-reflected-low
+    title: Reflected Cross-Site Scripting
+    url: /vulnerabilities/xss_r/
+    parameter: name
+    cwe: CWE-79
+    owasp: A03:2021-Injection
+
+  - id: dvwa-cmdi-low
+    title: OS Command Injection in Ping Tool
+    url: /vulnerabilities/exec/
+    parameter: ip
+    cwe: CWE-78
+    owasp: A03:2021-Injection

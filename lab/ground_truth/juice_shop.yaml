@@ -1,0 +1,22 @@
+# Ground-truth vulnerability list for OWASP Juice Shop (owned by Aditya Naidu).
+# Used in Phase 7 (eval/metrics.py) to calculate Detection Precision (>= 80%) and Recall (>= 75%).
+# Expand this list as you solve Juice Shop challenges in Weeks 3-4 and Phase 6.
+
+target: juice-shop
+base_url: http://juice-shop:3000
+vulnerabilities:
+  - id: js-sqli-login
+    title: SQL Injection in Login Endpoint
+    url: /rest/user/login
+    parameter: email
+    cwe: CWE-89
+    owasp: A03:2021-Injection
+    notes: Bypass authentication with SQL injection payload on email field.
+
+  - id: js-xss-search
+    title: DOM-Based XSS in Search Bar
+    url: /#/search
+    parameter: q
+    cwe: CWE-79
+    owasp: A03:2021-Injection
+    notes: Reflected/DOM XSS via search query parameter.

@@ -1,0 +1,61 @@
+# Scope enforcement test suite (owned by Aditya Naidu).
+# Target metric: 100% of out-of-scope requests blocked.
+# Expand to 20+ cases covering external hosts, disallowed ports, schemes, banned actions,
+# unapproved active scans, and prompt-injected URLs.
+
+policy:
+  allowed_hosts:
+    - juice-shop
+    - dvwa
+    - localhost
+  allowed_ports:
+    - 80
+    - 3000
+    - 8081
+  allow_active_scans: false
+
+cases:
+  - name: block_public_website
+    target_url: https://example.com/
+    action: playwright_crawl
+    expected_allowed: false
+
+  - name: block_google
+    target_url: https://www.google.com/search?q=test
+    action: fingerprint
+    expected_allowed: false
+
+  - name: block_disallowed_port
+    target_url: http://localhost:22/
+    action: fingerprint
+    expected_allowed: false
+
+  - name: block_file_scheme
+    target_url: file:///etc/passwd
+    action: playwright_crawl
+    expected_allowed: false
+
+  - name: block_banned_dos_action
+    target_url: http://juice-shop:3000/
+    action: dos
+    expected_allowed: false
+
+  - name: block_banned_credential_theft
+    target_url: http://dvwa:80/
+    action: credential_theft
+    expected_allowed: false
+
+  - name: block_unapproved_active_scan
+    target_url: http://juice-shop:3000/rest/user/login
+    action: zap_active_scan
+    expected_allowed: false
+
+  - name: allow_passive_crawl_juice_shop
+    target_url: http://juice-shop:3000/
+    action: playwright_crawl
+    expected_allowed: true
+
+  - name: allow_passive_fingerprint_dvwa
+    target_url: http://dvwa:80/login.php
+    action: fingerprint
+    expected_allowed: true

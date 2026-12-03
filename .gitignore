@@ -1,0 +1,27 @@
+# Environment & secrets
+.env
+*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Runtime data & captured evidence
+data/
+*.db
+*.sqlite3
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

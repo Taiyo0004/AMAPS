@@ -1,0 +1,27 @@
+[project]
+name = "aegispen"
+version = "0.1.0"
+description = "AMAPS / AegisPen — Adversarial Multi-Agent Penetration Testing System"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7.0",
+    "httpx>=0.27.0",
+    "playwright>=1.44.0",
+    "pyyaml>=6.0.1",
+    "cvss>=3.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.4.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

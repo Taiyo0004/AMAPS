@@ -1,0 +1,68 @@
+# AegisPen / AMAPS — Docker Lab & Platform Compose
+# Security Tooling & Lab services owned by Aditya Naidu.
+# Platform services (api, ui, db) will be added by Animesh on `app_net`.
+
+services:
+  # ---------------------------------------------------------------------------
+  # Layer 5: Isolated Lab Network (Aditya) — NO internet access (internal: true)
+  # ---------------------------------------------------------------------------
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    container_name: aegispen-zap
+    command: >
+      zap.sh -daemon
+      -host 0.0.0.0
+      -port 8080
+      -config api.key=${ZAP_API_KEY:-change-me-in-env}
+      -config api.addrs.addr.name=.*
+      -config api.addrs.addr.regex=true
+    ports:
+      # Exposed on localhost only for local dev/testing; remove or restrict in final demo if needed
+      - "127.0.0.1:8080:8080"
+    networks:
+      - lab_net
+    restart: unless-stopped
+
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    container_name: aegispen-juice-shop
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - lab_net
+    restart: unless-stopped
+
+  dvwa:
+    image: vulnerables/web-dvwa:latest
+    container_name: aegispen-dvwa
+    ports:
+      - "127.0.0.1:8081:80"
+    networks:
+      - lab_net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Layers 1-3: Platform & Agents (Animesh + Abhishek)
+  # Uncomment and configure when FastAPI (`api`) and Streamlit (`ui`) are ready.
+  # Note: ONLY `api` attaches to both `app_net` and `lab_net`.
+  # ---------------------------------------------------------------------------
+  # api:
+  #   build: .
+  #   container_name: aegispen-api
+  #   env_file: .env
+  #   volumes:
+  #     - ./data/evidence:/app/data/evidence
+  #   networks:
+  #     - app_net
+  #     - lab_net
+  #   depends_on:
+  #     - zap
+  #     - juice-shop
+  #     - dvwa
+
+networks:
+  lab_net:
+    driver: bridge
+    internal: true  # Blocks ZAP, Juice Shop, and DVWA from reaching the internet
+  app_net:
+    driver: bridge
