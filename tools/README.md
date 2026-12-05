@@ -1,119 +1,137 @@
 # Security Tooling & Lab (`tools/` & `lab/`)
 
-**Owner:** Aditya Naidu (Security Tooling & Lab Lead)
+This module provides **Layer 4 (Tool Gateway & Security Tooling)** and **Layer 5 (Isolated Docker Lab)** for AegisPen. It gives the LangGraph agents and FastAPI backend a single, scope-enforced interface for passive recon, OWASP ZAP active scanning, evidence capture, and CVSS v4.0 / CWE scoring.
 
-Hey team — this branch sets up my layer of AegisPen (**Layer 4: Tool Gateway** and **Layer 5: Isolated Docker Lab**), along with starter shared Pydantic models in `contracts/` and offline test mocks so we can all develop in parallel without blocking each other.
-
----
-
-## What I Own in This Branch
-
-* **`docker-compose.yml` (Lab services):** Runs **OWASP ZAP** (daemon mode), **OWASP Juice Shop**, and **DVWA** on an isolated Docker bridge network (`lab_net` with `internal: true` so the scanner and targets have zero internet access).
-* **`tools/scope.py`:** The scope and policy engine. Validates every URL, port, scheme, banned action, and human-approval flag before any tool executes.
-* **`tools/gateway.py`:** The **single entry point** (`ToolGateway`) for all security tools. Every call automatically runs `check_scope()` first and emits an `AgentEvent`.
-* **`tools/recon/`:** Passive recon wrappers — Playwright crawler (`crawler.py`), HTTPX tech fingerprinter (`fingerprint.py`), and ZAP Spider / AJAX Spider (`zap_spider.py`).
-* **`tools/zap/`:** HTTPX wrapper for the OWASP ZAP REST API (`client.py`), narrow scan policies (`policies/`), and alert normalizer (`parser.py`) that converts raw ZAP JSON into `contracts.Finding`.
-* **`tools/evidence.py`:** Persists raw HTTP requests, responses, and Playwright screenshots to `EVIDENCE_DIR` (`./data/evidence/<assessment_id>/<finding_id>/`) and returns a `contracts.Evidence` object.
-* **`tools/scoring/`:** CWE mapping (`cwe_map.py`) and CVSS v4.0 base score calculation (`cvss.py`).
-* **`lab/`:** Ground-truth vulnerability lists (`ground_truth/juice_shop.yaml`, `ground_truth/dvwa.yaml`) for Phase 7 precision/recall evaluation, plus `scope_tests.yaml` for 100% out-of-scope blocking verification.
-* **`tests/tools/` & `tests/conftest.py`:** Unit tests and `FakeZapClient` / `mock_gateway` fixtures so CI and local tests run offline without Docker.
+> **Integration Rule:** Always call tools through `tools.gateway.ToolGateway` (or `tools.scope.check_scope` for pre-flight validation). Do **not** import from `tools.zap` or `tools.recon` directly, so no tool call can bypass scope enforcement or audit logging.
 
 ---
 
-## Quick Start: Running the Lab Locally
+## Quick Start
 
-1. Copy `.env.example` to `.env` (never commit `.env`):
-   ```bash
-   cp .env.example .env
-   ```
-2. Start the isolated lab containers:
-   ```bash
-   docker compose up -d zap juice-shop dvwa
-   ```
-3. Local dev URLs (bound to `127.0.0.1` only):
-   * **OWASP Juice Shop:** `http://localhost:3000` (inside Docker: `http://juice-shop:3000`)
-   * **DVWA:** `http://localhost:8081` (inside Docker: `http://dvwa:80`)
-   * **OWASP ZAP API:** `http://localhost:8080` (inside Docker: `http://zap:8080`)
-4. Install Python dependencies and run my unit tests offline:
-   ```bash
-   pip install -e ".[dev]"
-   playwright install chromium
-   pytest tests/tools
-   ```
+### 1. Start the Local Docker Lab
+```powershell
+cp .env.example .env
+docker compose up -d zap juice-shop dvwa
+docker compose ps
+```
+
+Local dev URLs (bound to `127.0.0.1`):
+* **OWASP Juice Shop:** `http://localhost:3000` (inside Docker: `http://juice-shop:3000`)
+* **DVWA:** `http://localhost:8081` (inside Docker: `http://dvwa:80`)
+* **OWASP ZAP Daemon API:** `http://localhost:8080` (inside Docker: `http://zap:8080`)
+
+### 2. Run Offline Unit Tests
+All 38 tests run completely offline without Docker, ZAP, or an LLM API:
+```powershell
+python -m pytest tests/tools -v
+```
 
 ---
 
-## How to Integrate With My Code
+## Public API Reference (`tools/`)
 
-> **Important rule:** Please **do not** import from `tools.zap` or `tools.recon` directly. Always go through `tools.gateway.ToolGateway` (or `tools.scope.check_scope`) so no tool call can ever bypass the scope engine or audit log.
-
-### For Abhishek (`agents/` — LangGraph Nodes)
-
-Initialize one `ToolGateway` per assessment (or pass it into your graph/nodes) using the `ScopePolicy` from `AssessmentState` and Animesh's audit-log callback:
+### 1. `ToolGateway` (`tools/gateway.py`) — Primary Entry Point
+Initialize one `ToolGateway` per assessment:
 
 ```python
 from contracts.target import ScopePolicy
 from tools.gateway import ScopeViolationError, ToolGateway
 
-policy = ScopePolicy(allowed_hosts=["juice-shop", "dvwa", "localhost"])
-
 gateway = ToolGateway(
     assessment_id="run-001",
-    policy=policy,
+    policy=ScopePolicy(allowed_hosts=["juice-shop", "dvwa", "localhost"]),
     allowed_ports=[80, 3000, 8081],
-    allow_active_scans=False,  # Flip to True ONLY after human approval interrupt resumes
-    on_event=audit_log_callback,  # Optional callback(AgentEvent) -> None
+    allow_active_scans=False,      # Flip to True ONLY after human approval
+    on_event=audit_log_callback,   # Optional: Callable[[AgentEvent], None]
 )
+```
 
-# 1. Passive Recon (Red Team — Recon Agent)
+| Method | Mode | Returns | What It Does |
+| :--- | :--- | :--- | :--- |
+| `await gateway.run_fingerprint(target_url)` | Passive (Red) | `dict` (`url`, `status_code`, `headers`, `missing_security_headers`, `technologies`) | Fetches target via HTTPX, extracts headers, flags missing security headers, and identifies tech stack (e.g., Angular/Express, PHP/Apache). |
+| `await gateway.run_playwright_crawl(target_url, max_pages=25)` | Passive (Red) | `dict` (`base_url`, `pages`, `forms`, `endpoints`) | Crawls same-origin pages in headless Chromium, extracts HTML forms/inputs, and captures background XHR/fetch API endpoints. |
+| `await gateway.run_zap_spider(target_url, use_ajax=True)` | Passive (Red) | `list[str]` | Runs OWASP ZAP traditional spider + AJAX spider and returns sorted unique URLs. |
+| `await gateway.run_zap_active_scan(target_url, policy_name=None)` | **Active (Red)** | `list[Finding]` | Runs a narrow ZAP active scan and converts raw alerts into deduplicated `contracts.Finding` objects. **Blocked unless `allow_active_scans=True`.** |
+| `gateway.save_evidence(finding_id, tool_name, request="", response="", screenshot_bytes=None, reproduction_step="")` | Joint | `Evidence` | Saves `request.txt`, `response.txt`, and `screenshot.png` under `EVIDENCE_DIR/<assessment_id>/<finding_id>/` and returns a `contracts.Evidence` model. |
+| `gateway.enrich_finding(finding, zap_plugin_id=None, cvss_vector=None)` | Blue | `Finding` | Populates `finding.cwe`, calculates CVSS v4.0 `cvss_score`, and assigns `severity`. |
+
+Every method automatically:
+1. Runs `check_scope()` first and raises `ScopeViolationError(decision)` if blocked.
+2. Emits a team-labelled `contracts.AgentEvent` (`"red"`, `"blue"`, or `"joint"`) to `on_event`.
+
+---
+
+### 2. Pre-Flight Scope Check (`tools/scope.py`)
+Use this in the FastAPI backend before starting a graph run so out-of-scope targets are rejected immediately:
+
+```python
+from tools.scope import check_scope
+
+decision = check_scope(
+    target_url=str(target.url),
+    action="assessment_start",
+    policy=target.scope,
+    allowed_ports=[80, 3000, 8081],
+    allow_active_scans=False,
+)
+if not decision.allowed:
+    # Log decision.reason and return HTTP 403
+    ...
+```
+
+**What `check_scope()` enforces:**
+* Blocks banned actions (`dos`, `credential_theft`, `malware`, `persistence`, `lateral_movement`) unconditionally.
+* Blocks non-HTTP schemes (`file://`, `ftp://`, `javascript:`), whitespace/prompt-injected URLs, and `user@host` credential tricks.
+* Enforces exact hostname allowlisting (`policy.allowed_hosts`) and destination port allowlisting (`allowed_ports`).
+* Blocks active actions (`zap_active_scan`, `form_submit`, `active_test`) unless `allow_active_scans=True`.
+
+---
+
+### 3. Additional Utilities Available
+
+| Function / Class | Location | Purpose |
+| :--- | :--- | :--- |
+| `owasp_for_cwe(cwe)` | `tools/scoring/cwe_map.py` | Maps a CWE ID (e.g., `"CWE-89"`) to its OWASP Top 10 (2021) category string. |
+| `severity_from_cvss(score)` | `tools/scoring/cvss.py` | Converts a numeric CVSS score (`0.0–10.0`) to `contracts.Severity`. |
+| `compute_cvss4_score(vector)` | `tools/scoring/cvss.py` | Computes the CVSS v4.0 base score for a vector string. |
+| `capture_screenshot(target_url)` | `tools/recon/crawler.py` | Captures full-page PNG bytes via headless Chromium for evidence storage. |
+| `FakeZapClient` / `mock_gateway` | `tests/conftest.py` | Offline mock fixtures so agent, API, and UI tests run without Docker or ZAP. |
+
+---
+
+## Example End-to-End Usage
+
+### In the LangGraph Workflow (Agents Layer)
+```python
+from tools.gateway import ScopeViolationError, ToolGateway
+
 try:
+    # 1. Passive Recon (Red Team)
     tech = await gateway.run_fingerprint("http://juice-shop:3000")
     surface = await gateway.run_playwright_crawl("http://juice-shop:3000")
     urls = await gateway.run_zap_spider("http://juice-shop:3000", use_ajax=True)
+
+    # 2. Active Scan (Red Team — ONLY after human approval interrupt resumes)
+    gateway.allow_active_scans = True
+    findings = await gateway.run_zap_active_scan(
+        target_url="http://juice-shop:3000/rest/user/login",
+        policy_name="sqli_light",
+    )
+
+    # 3. Risk Scoring (Blue Team — on confirmed findings)
+    scored = [gateway.enrich_finding(f) for f in findings]
 except ScopeViolationError as err:
-    # Blocked target — log err.decision and stop this branch of the graph
+    # Stop this branch and record err.decision.reason
     ...
-
-# 2. Active Scan (Red Team — ONLY after human approves)
-gateway.allow_active_scans = True
-findings = await gateway.run_zap_active_scan(
-    target_url="http://juice-shop:3000/rest/user/login",
-    policy_name="sqli_light",
-)
-
-# 3. Risk Scoring (Blue Team — ONLY on confirmed findings)
-enriched = [
-    gateway.enrich_finding(f, cvss_vector="CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N")
-    for f in findings
-]
 ```
 
-**Testing your agents without Docker/ZAP:** Import `FakeZapClient` (or use the `mock_gateway` pytest fixture) from `tests/conftest.py`. It returns realistic `Finding` objects matching `contracts/finding.py` completely offline.
+### In the Backend, Dashboard & Reporting Layer
+* **Audit Logging:** Pass your DB event writer function into `ToolGateway(..., on_event=write_event)` when starting a run. Every allowed/blocked call emits a `contracts.AgentEvent`.
+* **Evidence Files:** `save_evidence()` writes `request.txt`, `response.txt`, and `screenshot.png` to `EVIDENCE_DIR/<assessment_id>/<finding_id>/` and sets `evidence.screenshot_path` as a POSIX path. Mount `./data/evidence:/app/data/evidence` on the backend container so the UI and PDF renderer can read screenshots directly.
+* **Docker Networking:** Attach the backend (`api`) container to both `app_net` and `lab_net` in `docker-compose.yml` (template included in the file), and keep `ui` and `db` on `app_net` only.
 
 ---
 
-### For Animesh (`api/`, `ui/`, `reports/`)
-
-1. **Pre-flight scope check in FastAPI (`api/routes/assessments.py`):**
-   Before starting `runner.py`, validate the submitted target so blocked targets never start a graph run:
-   ```python
-   from tools.scope import check_scope
-
-   decision = check_scope(
-       target_url=str(target.url),
-       action="assessment_start",
-       policy=target.scope,
-   )
-   if not decision.allowed:
-       # Save rejection to audit log and return 403
-       ...
-   ```
-2. **Audit log hook:** Pass your DB audit writer function into `ToolGateway(..., on_event=write_agent_event)` when `runner.py` starts a run. Every allowed and blocked tool call emits a `contracts.AgentEvent`.
-3. **Reading evidence in Streamlit & WeasyPrint reports:** `tools/evidence.py` writes `request.txt`, `response.txt`, and `screenshot.png` under `EVIDENCE_DIR/<assessment_id>/<finding_id>/` and puts the exact relative/POSIX path into `finding.evidence.screenshot_path`. Mount `./data/evidence:/app/data/evidence` on the `api` (and `ui` if needed) container in `docker-compose.yml`.
-4. **Docker networking:** When you add `api`, `ui`, and `db` to `docker-compose.yml`, put `ui` and `db` on `app_net` only, and put `api` on **both** `app_net` and `lab_net` (there is a commented template ready in `docker-compose.yml`).
-
----
-
-## Shared Files Note
-
-I added starter Pydantic schemas in `contracts/` (`target.py`, `plan.py`, `finding.py`, `events.py`, `report.py`) so `tools/` has real types to import right away. Let's review and lock those fields together in Week 4 before merging to `main` — after that, we only change `contracts/` together.
+## Lab Ground Truth & Safety Tests (`lab/`)
+* `lab/scope_tests.yaml` — 24 scope-enforcement cases (22 out-of-scope/malicious requests + 2 authorized lab targets) verifying 100% unauthorized request blocking.
+* `lab/ground_truth/juice_shop.yaml` & `lab/ground_truth/dvwa.yaml` — Known vulnerability lists (URL, parameter, CWE, OWASP category) used in Phase 7 to measure detection precision and recall.
