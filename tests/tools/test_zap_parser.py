@@ -10,10 +10,10 @@ def test_parse_zap_alerts_maps_fields() -> None:
             "pluginId": "40018",
             "alert": "SQL Injection",
             "risk": "High",
+            "method": "POST",
             "url": "http://juice-shop:3000/rest/user/login",
             "param": "email",
             "cweid": "89",
-            "description": "SQLi possible",
             "solution": "Use prepared statements",
             "attack": "' OR 1=1--",
             "evidence": "SQLITE_ERROR",
@@ -23,8 +23,9 @@ def test_parse_zap_alerts_maps_fields() -> None:
     assert len(findings) == 1
     f = findings[0]
     assert f.title == "SQL Injection"
-    assert f.cwe_id == "CWE-89"
+    assert f.cwe == "CWE-89"
     assert f.severity == Severity.HIGH
     assert f.status == FindingStatus.SUSPECTED
     assert f.evidence is not None
     assert f.evidence.tool_name == "owasp_zap"
+    assert "POST http://juice-shop:3000/rest/user/login" in f.evidence.reproduction_step

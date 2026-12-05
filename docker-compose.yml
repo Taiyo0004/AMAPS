@@ -63,6 +63,9 @@ services:
 networks:
   lab_net:
     driver: bridge
-    internal: true  # Blocks ZAP, Juice Shop, and DVWA from reaching the internet
+    # NOTE: Keep `internal: true` commented out during local dev so Windows/localhost
+    # can reach 127.0.0.1:3000 (Juice Shop), :8081 (DVWA), and :8080 (ZAP).
+    # Uncomment `internal: true` once `api` runs inside Docker on `lab_net` (air-gapped demo mode).
+    # internal: true
   app_net:
     driver: bridge

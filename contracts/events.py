@@ -1,34 +1,32 @@
-"""Audit log event and human-in-the-loop approval contracts."""
+"""Define activity events and approval request/decision contracts."""
 
 from datetime import datetime, timezone
-from typing import Any, Optional
+from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
 class AgentEvent(BaseModel):
-    event_id: str
+    """Describe an assessment action and the team that performed it."""
+
     assessment_id: str
-    agent_name: str
+    agent: str
     action: str
-    status: str = "ok"
-    details: dict[str, Any] = Field(default_factory=dict)
+    team: Literal["red", "blue", "joint"] = "joint"
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class ApprovalRequest(BaseModel):
-    request_id: str
+    """Describe why a planned test needs human approval."""
+
     assessment_id: str
-    action: str
-    target_url: str
-    tool: str
+    test_id: str
     reason: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
-class ApprovalDecision(BaseModel):
-    request_id: str
-    approved: bool
-    decided_by: str
-    comment: Optional[str] = None
-    decided_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+class ApprovalDecision(str, Enum):
+    """Represent the user's approval response for a planned test."""
+
+    APPROVE = "approve"
+    REJECT = "reject"

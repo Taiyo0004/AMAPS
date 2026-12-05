@@ -1,28 +1,22 @@
-"""Shared Pydantic data contracts across all AegisPen layers.
+"""Expose the shared data contracts used by the assessment workflow."""
 
-All three team members agree on changes to this package together.
-"""
-
-from contracts.events import AgentEvent, ApprovalDecision, ApprovalRequest
-from contracts.finding import Evidence, Finding, FindingStatus, Severity
-from contracts.plan import PlannedTest, TestMode, TestPlan
-from contracts.report import ReportData
-from contracts.target import Authorization, ScopeDecision, ScopePolicy, Target
+from .events import AgentEvent, ApprovalDecision, ApprovalRequest
+from .finding import Evidence, Finding, FindingStatus, Severity
+from .plan import PlannedTest, TestPlan
+from .target import Authorization, ScopeDecision, ScopePolicy, Target
 
 __all__ = [
     "AgentEvent",
     "ApprovalDecision",
     "ApprovalRequest",
-    "Authorization",
     "Evidence",
     "Finding",
     "FindingStatus",
+    "Severity",
     "PlannedTest",
-    "ReportData",
+    "TestPlan",
+    "Authorization",
     "ScopeDecision",
     "ScopePolicy",
-    "Severity",
     "Target",
-    "TestMode",
-    "TestPlan",
 ]

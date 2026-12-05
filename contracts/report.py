@@ -1,16 +1,17 @@
-"""Report generation contract passed to the Reporting agent."""
-
-from datetime import datetime, timezone
+"""Define the combined report data produced by the joint reporting stage."""
 
 from pydantic import BaseModel, Field
 
-from contracts.finding import Finding
-from contracts.target import Target
+from .defense import BlueDefense
+from .finding import Finding
 
 
 class ReportData(BaseModel):
+    """Combine confirmed findings, Red Team observations, and Blue defenses."""
+
     assessment_id: str
-    target: Target
-    executive_summary: str = ""
-    findings: list[Finding] = Field(default_factory=list)
-    generated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    target: str
+    findings: list[Finding]
+    executive_summary: str
+    red_findings: list[Finding] = Field(default_factory=list)
+    blue_defenses: list[BlueDefense] = Field(default_factory=list)

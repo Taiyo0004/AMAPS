@@ -1,20 +1,22 @@
-"""Vulnerability finding, evidence, and scoring contracts."""
+"""Define finding status, severity, evidence, and vulnerability data contracts."""
 
-from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class FindingStatus(str, Enum):
+    """Track whether a finding is suspected, confirmed, or a false positive."""
+
     SUSPECTED = "suspected"
     CONFIRMED = "confirmed"
     FALSE_POSITIVE = "false_positive"
 
 
 class Severity(str, Enum):
-    INFO = "info"
+    """Represent the qualitative severity assigned to a finding."""
+
+    NONE = "none"
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -22,26 +24,26 @@ class Severity(str, Enum):
 
 
 class Evidence(BaseModel):
+    """Store the request, response, and reproduction details for a finding."""
+
+    request: str
+    response: str
+    screenshot_path: str | None = None
     tool_name: str
-    request_raw: str = ""
-    response_raw: str = ""
-    screenshot_path: Optional[str] = None
-    reproduction_step: Optional[str] = None
-    captured_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    reproduction_step: str
 
 
 class Finding(BaseModel):
-    finding_id: str
+    """Represent a vulnerability candidate and its verification/remediation data."""
+
+    id: str
     title: str
     url: str
-    parameter: Optional[str] = None
-    owasp_category: Optional[str] = None
-    cwe_id: Optional[str] = None
-    cvss_score: Optional[float] = Field(default=None, ge=0.0, le=10.0)
-    cvss_vector: Optional[str] = None
-    severity: Severity = Severity.INFO
+    parameter: str | None = None
+    cwe: str | None = None
+    cvss_score: float | None = None
+    severity: Severity = Severity.NONE
     status: FindingStatus = FindingStatus.SUSPECTED
-    description: str = ""
-    remediation: str = ""
-    evidence: Optional[Evidence] = None
-    zap_plugin_id: Optional[str] = None
+    evidence: Evidence | None = None
+    verification_reason: str | None = None
+    remediation: str | None = None

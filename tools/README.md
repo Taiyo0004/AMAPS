@@ -55,19 +55,17 @@ Initialize one `ToolGateway` per assessment (or pass it into your graph/nodes) u
 from contracts.target import ScopePolicy
 from tools.gateway import ScopeViolationError, ToolGateway
 
-policy = ScopePolicy(
-    allowed_hosts=["juice-shop", "dvwa", "localhost"],
-    allowed_ports=[80, 3000, 8081],
-    allow_active_scans=False,  # Flip to True ONLY after human approval interrupt resumes
-)
+policy = ScopePolicy(allowed_hosts=["juice-shop", "dvwa", "localhost"])
 
 gateway = ToolGateway(
     assessment_id="run-001",
     policy=policy,
+    allowed_ports=[80, 3000, 8081],
+    allow_active_scans=False,  # Flip to True ONLY after human approval interrupt resumes
     on_event=audit_log_callback,  # Optional callback(AgentEvent) -> None
 )
 
-# 1. Passive Recon (Recon Agent)
+# 1. Passive Recon (Red Team — Recon Agent)
 try:
     tech = await gateway.run_fingerprint("http://juice-shop:3000")
     surface = await gateway.run_playwright_crawl("http://juice-shop:3000")
@@ -76,14 +74,14 @@ except ScopeViolationError as err:
     # Blocked target — log err.decision and stop this branch of the graph
     ...
 
-# 2. Active Scan (Run Tools node — ONLY after human approves)
-gateway.policy.allow_active_scans = True
+# 2. Active Scan (Red Team — ONLY after human approves)
+gateway.allow_active_scans = True
 findings = await gateway.run_zap_active_scan(
     target_url="http://juice-shop:3000/rest/user/login",
     policy_name="sqli_light",
 )
 
-# 3. Risk Scoring (Risk Scoring node — ONLY on confirmed findings)
+# 3. Risk Scoring (Blue Team — ONLY on confirmed findings)
 enriched = [
     gateway.enrich_finding(f, cvss_vector="CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N")
     for f in findings
@@ -102,9 +100,9 @@ enriched = [
    from tools.scope import check_scope
 
    decision = check_scope(
-       target_url=target.base_url,
+       target_url=str(target.url),
        action="assessment_start",
-       policy=scope_policy,
+       policy=target.scope,
    )
    if not decision.allowed:
        # Save rejection to audit log and return 403

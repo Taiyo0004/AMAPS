@@ -13,7 +13,7 @@ class FakeZapClient:
     """Offline mock of `tools.zap.client.ZapClient` for unit and CI tests."""
 
     async def version(self) -> str:
-        return "2.15.0-mock"
+        return "2.17.1-mock"
 
     async def get_alerts(self, base_url: Optional[str] = None) -> list[dict[str, Any]]:
         return [
@@ -21,10 +21,10 @@ class FakeZapClient:
                 "pluginId": "40018",
                 "alert": "SQL Injection",
                 "risk": "High",
+                "method": "POST",
                 "url": f"{base_url or 'http://juice-shop:3000'}/rest/user/login",
                 "param": "email",
                 "cweid": "89",
-                "description": "SQL injection may be possible.",
                 "solution": "Use parameterized queries.",
                 "attack": "' OR 1=1--",
                 "evidence": "SQLITE_ERROR",
@@ -41,11 +41,7 @@ class FakeZapClient:
 
 @pytest.fixture
 def default_lab_policy() -> ScopePolicy:
-    return ScopePolicy(
-        allowed_hosts=["juice-shop", "dvwa", "localhost"],
-        allowed_ports=[80, 3000, 8081],
-        allow_active_scans=False,
-    )
+    return ScopePolicy(allowed_hosts=["juice-shop", "dvwa", "localhost"])
 
 
 @pytest.fixture
